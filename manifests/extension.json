@@ -1,0 +1,13 @@
+{
+  "id": "otto.file.extension",
+  "name": "Otto File Extension",
+  "version": "1.0.0",
+  "schemaVersion": "1.0.0",
+  "description": "Provides storage checks, install registry metadata, and safe file operations for Otto.",
+  "author": "Otto Systems",
+  "entrypoints": {
+    "core": "src/file-core.ts",
+    "commands": "src/file-commands.ts"
+  },
+  "capabilities": ["file", "storage", "logs"]
+}
