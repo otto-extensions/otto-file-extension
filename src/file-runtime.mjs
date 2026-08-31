@@ -35,6 +35,25 @@ function assertSafeTarget(targetPath) {
   }
 }
 
+function resolveManagedPath(inputPath = "") {
+  const normalized = String(inputPath || "").trim();
+  if (!normalized) {
+    throw new Error("Path is required");
+  }
+
+  const workspaceRoot = process.cwd();
+  const relativePath = normalized.startsWith("/")
+    ? normalized.slice(1)
+    : normalized;
+  const resolved = path.resolve(workspaceRoot, relativePath);
+
+  if (!resolved.startsWith(workspaceRoot)) {
+    throw new Error(`Path is outside workspace root: ${normalized}`);
+  }
+
+  return resolved;
+}
+
 async function checkSpace(input) {
   const stats = await fs.statfs(path.resolve(input.targetPath));
   const availableBytes = Number(stats.bavail) * Number(stats.bsize);
@@ -105,8 +124,65 @@ async function rotateLogs(input) {
   return { directory, rotated, removed };
 }
 
+async function readFileCommand(input) {
+  const filePath = resolveManagedPath(input.path);
+  const content = await fs.readFile(filePath, "utf8");
+  return {
+    path: filePath,
+    content
+  };
+}
+
+async function writeFileCommand(input) {
+  const filePath = resolveManagedPath(input.path);
+  const content = String(input.content ?? "");
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, content, "utf8");
+  return {
+    ok: true,
+    path: filePath,
+    bytes: Buffer.byteLength(content, "utf8")
+  };
+}
+
+async function listPathCommand(input) {
+  const dirPath = resolveManagedPath(input.path);
+  const entries = await fs.readdir(dirPath, { withFileTypes: true });
+  const items = entries
+    .map((entry) => ({
+      name: entry.name,
+      type: entry.isDirectory() ? "directory" : "file"
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return {
+    path: dirPath,
+    items
+  };
+}
+
+async function deleteFileCommand(input) {
+  const targetPath = resolveManagedPath(input.path);
+  const recursive = input.recursive ?? true;
+  const force = input.force ?? false;
+  assertSafeTarget(targetPath);
+  await fs.rm(targetPath, { recursive, force });
+  return {
+    ok: true,
+    path: targetPath
+  };
+}
+
 export async function executeFileCommand(commandName, input = {}) {
   switch (commandName) {
+    case "file.read":
+      return readFileCommand(input);
+    case "file.write":
+      return writeFileCommand(input);
+    case "file.list":
+      return listPathCommand(input);
+    case "file.delete":
+      return deleteFileCommand(input);
     case "file.check.space":
       return checkSpace(input);
     case "file.list.installs":
